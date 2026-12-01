@@ -236,3 +236,13 @@
 .admin-account-review::backdrop{background:rgba(0,0,0,.8)}
 .admin-account-review .admin-date-delete-fields{grid-template-columns:1fr}
 .admin-account-review textarea{width:100%;min-height:90px;padding:12px;background:#111;color:#fff;border:1px solid #555;border-radius:8px;resize:vertical}
+.admin-period-correction-dialog{width:min(820px,100%);border-left-color:#4da4ff}
+.admin-period-reason{display:grid;gap:6px;color:#aeb4bd;font-size:9px;font-weight:900}
+.admin-period-reason textarea{min-height:68px;width:100%;resize:vertical;border:1px solid #383838;border-radius:7px;background:#101010;color:#eee;padding:10px;outline:0}
+.admin-period-reason textarea:focus{border-color:#416a96}
+.admin-period-correction-list{display:grid;gap:9px}
+.admin-period-correction-row{display:grid;grid-template-columns:minmax(160px,1fr) 130px 130px minmax(125px,.85fr);align-items:end;gap:10px;padding:12px;border:1px solid #30343a;border-radius:8px;background:#121212}
+.admin-period-correction-row>div:first-child{align-self:center}.admin-period-correction-row strong,.admin-period-correction-row small{display:block}.admin-period-correction-row strong{color:#dce8f7;font-size:9px;letter-spacing:.06em}.admin-period-correction-row small{margin-top:5px;color:#929aa6;font-size:8px;line-height:1.35}
+.admin-period-correction-row label{display:grid;gap:5px;color:#aeb4bd;font-size:8px;font-weight:900}.admin-period-correction-row input{height:34px;border:1px solid #383838;border-radius:6px;background:#101010;color:#eee;padding:0 8px;outline:0;color-scheme:dark}.admin-period-correction-row input:focus{border-color:#416a96}.admin-period-correction-row input:disabled{opacity:.48}
+.admin-period-correction-actions{display:grid;gap:6px}.admin-period-correction-actions button{min-height:34px;border:1px solid #3a3a3a;border-radius:6px;background:#202020;color:#d0d3d7;padding:0 8px;font-size:8px;font-weight:900}.admin-period-correction-actions button.access{border-color:#29496f;background:#17253a;color:#72b6ff}.admin-period-correction-actions button.warning{border-color:#684a22;background:#271b0e;color:#ffb45f}.admin-period-correction-actions button:disabled{opacity:.48;cursor:not-allowed}
+@media(max-width:720px){.admin-period-correction-row{grid-template-columns:1fr 1fr}.admin-period-correction-row>div:first-child,.admin-period-correction-actions{grid-column:1/-1}}

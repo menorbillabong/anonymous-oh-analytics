@@ -56,14 +56,14 @@ export function AdminAccountReview({userId, name, onClose, onDeleted}: {
 
   return <dialog ref={dialog} className="admin-account-review admin-date-delete-dialog" aria-labelledby="account-review-title"
     onCancel={event => { event.preventDefault(); if (!working) onClose(); }}>
-    <div className="admin-date-delete-head"><div><small>REVISÃO MANUAL</small><h2 id="account-review-title">Revisar conta inativa</h2><p>{name}</p></div><button aria-label="Fechar" disabled={working} onClick={onClose}>×</button></div>
+    <div className="admin-date-delete-head"><div><small>EXCLUSÃO PROTEGIDA</small><h2 id="account-review-title">Excluir conta</h2><p>{name}</p></div><button aria-label="Fechar" disabled={working} onClick={onClose}>×</button></div>
     <div className="admin-date-delete-body">
-      <p className="admin-date-delete-warning">Nenhuma conta é apagada automaticamente. Você pode manter a conta sem tomar nenhuma ação.</p>
+      <p className="admin-date-delete-warning">Nenhuma conta é apagada automaticamente. A exclusão exige confirmação, motivo e uma cópia de segurança antes de continuar.</p>
       {loading && <p role="status">Conferindo a atividade real e os dados da conta...</p>}
       {preview && <>
         <p>Última atividade: {new Date(preview.last_activity_at).toLocaleString('pt-BR')}.</p>
         <p>{preview.posts} publicação(ões) e {preview.archives} período(s) arquivado(s).</p>
-        {!preview.can_delete ? <p role="status">Conta protegida ou com atividade recente. A exclusão está bloqueada.</p> : <>
+        {!preview.can_delete ? <p role="status">Esta conta administrativa é protegida e não pode ser excluída aqui.</p> : <>
           <p className="admin-date-delete-note">Ao confirmar, os dados do site serão copiados para uma área restrita antes da exclusão. Senhas e tokens não fazem parte da cópia. A recuperação dos dados não é automática.</p>
           <div className="admin-date-delete-fields">
             <label><span>Para confirmar, digite: {preview.email}</span><input value={confirmation} autoComplete="off" disabled={working} onChange={event => setConfirmation(event.target.value)}/></label>

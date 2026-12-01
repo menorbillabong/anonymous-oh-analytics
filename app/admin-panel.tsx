@@ -90,6 +90,17 @@ type ClosedPeriodCleanup = {
   counting_excluded_posts?: number;
 };
 
+type AdminTrackingPeriod = {
+  tracking_period_id: number;
+  start_date: string;
+  end_date?: string | null;
+  cleanup_id?: number | null;
+  history_available?: boolean;
+  posts_deleted_at?: string | null;
+  counting_reopened_at?: string | null;
+  restore_available?: boolean;
+};
+
 type AdminDashboard = {
   controls?: { ranking_self_service_enabled?: boolean };
   cleanup?: { auto_delete_enabled?: boolean; inactivity_days?: number; grace_days?: number; updated_at?: string };
@@ -120,6 +131,7 @@ export default function AdminPanel() {
   const [selectedClosedPeriods, setSelectedClosedPeriods] = useState<number[]>([]);
   const [dateDeleteUser, setDateDeleteUser] = useState<AdminUser | null>(null);
   const [accessUser, setAccessUser] = useState<AdminUser | null>(null);
+  const [periodUser, setPeriodUser] = useState<AdminUser | null>(null);
   const [reopenPeriod, setReopenPeriod] = useState<ClosedPeriodCleanup | null>(null);
 
   const load = useCallback(async () => {
@@ -527,7 +539,7 @@ export default function AdminPanel() {
             <div className="admin-action-group"><small>CONTA</small><div>
               <button className="access" onClick={() => setAccessUser(user)}>ALTERAR ACESSO</button>
               <button disabled={busy === `user-${user.id}` || user.is_admin} onClick={() => manageUser(user, user.suspended ? 'reactivate' : 'suspend', user.suspended ? 'reativar esta conta' : 'suspender esta conta')}>{user.suspended ? 'REATIVAR' : 'SUSPENDER'}</button>
-              <button disabled={Boolean(busy) || !accountNeedsReview(user, reviewDays)} onClick={() => setReviewUser(user)}>REVISAR CONTA INATIVA</button>
+              <button className="danger" disabled={Boolean(busy) || Boolean(user.is_admin)} onClick={() => setReviewUser(user)}>EXCLUIR CONTA</button>
             </div></div>
             <div className="admin-action-group"><small>RANKING</small><div>
               <button disabled={busy === `user-${user.id}`} onClick={() => manageUser(user, user.ranking_blocked ? 'unblock_ranking' : 'block_ranking', user.ranking_blocked ? 'liberar esta conta no ranking' : 'bloquear esta conta no ranking')}>{user.ranking_blocked ? 'LIBERAR RANKING' : 'BLOQUEAR RANKING'}</button>
@@ -535,6 +547,7 @@ export default function AdminPanel() {
             </div></div>
             <div className="admin-action-group admin-action-posts"><small>PUBLICAÇÕES</small><div><button className="warning" onClick={() => setDateDeleteUser(user)}>EXCLUIR POR INTERVALO DE DATAS</button><button className={user.x_import_enabled ? 'safe' : 'access'} disabled={busy === `x-import-${user.id}`} onClick={() => toggleXImport(user)}>{busy === `x-import-${user.id}` ? 'SALVANDO...' : user.x_import_enabled ? 'BUSCA DO X LIBERADA' : 'LIBERAR BUSCA DO X'}</button><button className={user.x_lookup_enabled ? 'safe' : 'access'} disabled={Boolean(busy)} onClick={() => void toggleXLookup(user)}>{busy === `x-lookup-${user.id}` ? 'SALVANDO...' : user.x_lookup_enabled ? 'BUSCA DE @ EM MASSA LIBERADA' : 'LIBERAR BUSCA DE @ EM MASSA'}</button></div></div>
             <div className="admin-action-group"><small>FECHAMENTO</small><div><button className={user.period_close_blocked ? 'warning' : 'safe'} disabled={!user.period_close_blocked || busy === `period-close-${user.id}`} onClick={() => resetPeriodCloseCooldown(user)}>{busy === `period-close-${user.id}` ? 'LIBERANDO...' : user.period_close_blocked ? 'LIBERAR FECHAMENTO' : user.period_close_release_source ? 'FECHAMENTO LIBERADO' : 'SEM BLOQUEIO ATIVO'}</button></div>{user.period_close_blocked && <small className="admin-reason">Liberação normal em {formatDate(user.period_close_next_allowed_at, true)}</small>}{user.period_close_release_source&&<small className="admin-reason">Liberação {user.period_close_release_source==='global'?'geral':'individual'} disponível uma vez</small>}</div>
+            <div className="admin-action-group"><small>DATAS DOS PERÍODOS</small><div><button className="access" disabled={Boolean(busy)} onClick={() => setPeriodUser(user)}>CORRIGIR DATAS</button></div><small className="admin-reason">Abertura, fechamento e Histórico</small></div>
           </div>
           </div>
         </details>)}
@@ -566,6 +579,11 @@ export default function AdminPanel() {
               : 'Nome de acesso atualizado com segurança.');
           await load();
         }}
+      />}
+      {periodUser && <AdminPeriodCorrectionModal
+        user={periodUser}
+        onClose={() => setPeriodUser(null)}
+        onChanged={async text => { setPeriodUser(null); setMessage(text); await load(); }}
       />}
     </div>}
 
@@ -772,6 +790,103 @@ function UserAccessModal({user,onClose,onSaved}:{
         <p className="admin-date-delete-note">A senha atual nunca é exibida. A nova senha é enviada diretamente ao sistema seguro de autenticação e não fica registrada no histórico.</p>
       </div>
       <div className="admin-date-delete-actions"><button type="button" disabled={working} onClick={onClose}>CANCELAR</button><button type="button" className="admin-access-save" disabled={working} onClick={save}>{working?'SALVANDO...':'SALVAR NOVO ACESSO'}</button></div>
+    </section>
+  </div>;
+}
+
+function AdminPeriodCorrectionModal({user,onClose,onChanged}:{
+  user:AdminUser;
+  onClose:()=>void;
+  onChanged:(message:string)=>Promise<void>;
+}) {
+  const [rows,setRows] = useState<AdminTrackingPeriod[]>([]);
+  const [loading,setLoading] = useState(true);
+  const [working,setWorking] = useState('');
+  const [reason,setReason] = useState('');
+  const [notice,setNotice] = useState('');
+  const [dates,setDates] = useState<Record<number,{start:string;end:string}>>({});
+  const profile = user.profile_name || user.username || user.display_name || user.x_handle || 'Usuário';
+
+  const loadPeriods = useCallback(async () => {
+    setLoading(true); setNotice('');
+    try {
+      const {data,error} = await supabase.rpc('admin_user_tracking_periods',{p_target_user:user.id});
+      if(error) throw error;
+      const next = Array.isArray(data) ? data as AdminTrackingPeriod[] : [];
+      setRows(next);
+      setDates(Object.fromEntries(next.map(row => [row.tracking_period_id,{start:String(row.start_date || ''),end:String(row.end_date || '')}])));
+    } catch(error:any) { setNotice(String(error?.message || 'Não foi possível carregar os períodos.')); }
+    finally { setLoading(false); }
+  },[user.id]);
+
+  useEffect(() => { void loadPeriods(); },[loadPeriods]);
+
+  function validReason(){
+    if(reason.trim().length >= 3) return true;
+    setNotice('Informe o motivo da correção com pelo menos 3 caracteres.');
+    return false;
+  }
+
+  async function save(row:AdminTrackingPeriod){
+    if(!validReason()) return;
+    const value = dates[row.tracking_period_id];
+    if(!value?.start || (row.end_date && !value.end)) { setNotice('Informe as datas necessárias.'); return; }
+    if(row.end_date && value.end < value.start) { setNotice('A data final não pode ser anterior ao início.'); return; }
+    if(!window.confirm(`Salvar a correção de ${value.start}${row.end_date ? ` até ${value.end}` : ''} para ${profile}? O sistema valida sobreposições antes de alterar.`)) return;
+    setWorking(`save-${row.tracking_period_id}`); setNotice('');
+    try {
+      const {data,error} = await supabase.rpc('admin_correct_tracking_period',{
+        p_tracking_period_id:row.tracking_period_id,
+        p_start_date:value.start,
+        p_end_date:row.end_date ? value.end : null,
+        p_reason:reason.trim(),
+      });
+      if(error) throw error;
+      const posts=Number(data?.posts || 0);
+      await onChanged(row.end_date ? `Datas do período fechadas corrigidas. ${posts.toLocaleString('pt-BR')} publicação(ões) foram recalculadas.` : 'Data de abertura corrigida com segurança.');
+    } catch(error:any) { setNotice(String(error?.message || 'Não foi possível salvar a correção.')); setWorking(''); }
+  }
+
+  async function restore(row:AdminTrackingPeriod){
+    if(!row.cleanup_id || !validReason()) return;
+    if(!window.confirm(`Restaurar somente o registro do Histórico de ${dates[row.tracking_period_id]?.start} até ${dates[row.tracking_period_id]?.end}? Nenhuma publicação será criada ou apagada.`)) return;
+    setWorking(`restore-${row.tracking_period_id}`); setNotice('');
+    try {
+      const {error} = await supabase.rpc('admin_restore_missing_period_history',{p_cleanup_id:row.cleanup_id,p_reason:reason.trim()});
+      if(error) throw error;
+      setNotice('Registro do Histórico restaurado.');
+      await loadPeriods();
+    } catch(error:any) { setNotice(String(error?.message || 'Não foi possível restaurar o Histórico.')); }
+    finally { setWorking(''); }
+  }
+
+  return <div className="admin-date-delete-overlay" role="presentation">
+    <section className="admin-date-delete-dialog admin-period-correction-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-period-correction-title">
+      <div className="admin-date-delete-head"><div><small>CORREÇÃO ADMINISTRATIVA</small><h2 id="admin-period-correction-title">Corrigir períodos</h2><p>{profile}</p></div><button type="button" aria-label="Fechar" disabled={Boolean(working)} onClick={onClose}>×</button></div>
+      <div className="admin-date-delete-body">
+        <p className="admin-date-delete-warning">Você pode corrigir a abertura do período atual ou as datas de um período fechado. O site impede datas futuras e cruzamentos com outros períodos.</p>
+        <label className="admin-period-reason"><span>Motivo da correção</span><textarea maxLength={500} value={reason} disabled={Boolean(working)} placeholder="Ex.: data registrada incorretamente" onChange={event=>setReason(event.target.value)}/></label>
+        {loading && <p role="status">Carregando períodos...</p>}
+        {!loading && !rows.length && <p>Nenhum período encontrado para esta conta.</p>}
+        <div className="admin-period-correction-list">
+          {rows.map(row => {
+            const value=dates[row.tracking_period_id] || {start:'',end:''};
+            const closed=Boolean(row.end_date);
+            const unavailable=Boolean(row.posts_deleted_at || row.counting_reopened_at);
+            return <article key={row.tracking_period_id} className="admin-period-correction-row">
+              <div><strong>{closed ? 'PERÍODO FECHADO' : 'PERÍODO ABERTO'}</strong><small>{row.history_available ? 'Histórico disponível' : row.restore_available ? 'Histórico apagado — pode restaurar o registro' : unavailable ? 'Dados fechados não disponíveis para correção' : 'Sem registro de Histórico'}</small></div>
+              <label><span>Início</span><input type="date" value={value.start} disabled={Boolean(working)||unavailable} onChange={event=>setDates(current=>({...current,[row.tracking_period_id]:{...value,start:event.target.value}}))}/></label>
+              {closed && <label><span>Fim</span><input type="date" value={value.end} disabled={Boolean(working)||unavailable} min={value.start} onChange={event=>setDates(current=>({...current,[row.tracking_period_id]:{...value,end:event.target.value}}))}/></label>}
+              <div className="admin-period-correction-actions">
+                <button type="button" className="access" disabled={Boolean(working)||unavailable} onClick={()=>void save(row)}>{working===`save-${row.tracking_period_id}`?'SALVANDO...':'SALVAR DATAS'}</button>
+                {row.restore_available && <button type="button" className="warning" disabled={Boolean(working)} onClick={()=>void restore(row)}>{working===`restore-${row.tracking_period_id}`?'RESTAURANDO...':'RESTAURAR HISTÓRICO'}</button>}
+              </div>
+            </article>;
+          })}
+        </div>
+        {notice && <div className="admin-date-notice" role="alert">{notice}</div>}
+      </div>
+      <div className="admin-date-delete-actions"><button type="button" disabled={Boolean(working)} onClick={onClose}>CANCELAR</button></div>
     </section>
   </div>;
 }
